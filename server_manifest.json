@@ -159,7 +159,7 @@
         "register_fn": "register_search_tools",
         "tools": {
           "search_items": {
-            "doc_file": "search/search.md",
+            "doc_file": "search/search_items.md",
             "base": "search",
             "endpoint": "GET /search",
             "description": "Full-text search of Hacker News stories and comments, sorted by relevance, then points, then number of comments; supports tags, numericFilters and page filters, and returns hits with pagination info. For newest-first results use search_by_date; the official Firebase tools have no search.",
