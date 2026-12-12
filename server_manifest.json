@@ -1,0 +1,824 @@
+{
+  "manifest_version": 1,
+  "server": {
+    "name": "mewcp-hackernews",
+    "package": "hackernews_mcp",
+    "auth": "none",
+    "version": "v1.0.0",
+    "api_base": "https://hacker-news.firebaseio.com/v0",
+    "extra_api_bases": {
+      "search": "https://hn.algolia.com/api/v1"
+    }
+  },
+  "tools": {
+    "groups": {
+      "items": {
+        "file": "items_tools.py",
+        "doc_source": "items/",
+        "register_fn": "register_items_tools",
+        "tools": {
+          "get_item": {
+            "doc_file": "items/get_item.md",
+            "endpoint": "GET /item/{id}.json",
+            "description": "Returns one Hacker News item by id (story, comment, job, Ask HN, poll or pollopt) with its fields, including the `kids` comment ids. For a whole comment tree in one call, use get_item_thread instead.",
+            "tier": "GET",
+            "params": [
+              {
+                "name": "id",
+                "type": "int",
+                "required": true,
+                "description": "The item's unique id. Path parameter, as in `/v0/item/<id>.json`."
+              }
+            ],
+            "response_fields": [
+              {
+                "name": "id",
+                "type": "int"
+              },
+              {
+                "name": "deleted",
+                "type": "bool",
+                "optional": true
+              },
+              {
+                "name": "type",
+                "type": "str",
+                "optional": true
+              },
+              {
+                "name": "by",
+                "type": "str",
+                "optional": true
+              },
+              {
+                "name": "time",
+                "type": "int",
+                "optional": true
+              },
+              {
+                "name": "text",
+                "type": "str",
+                "optional": true
+              },
+              {
+                "name": "dead",
+                "type": "bool",
+                "optional": true
+              },
+              {
+                "name": "parent",
+                "type": "int",
+                "optional": true
+              },
+              {
+                "name": "poll",
+                "type": "int",
+                "optional": true
+              },
+              {
+                "name": "kids",
+                "type": "list[int]",
+                "optional": true
+              },
+              {
+                "name": "url",
+                "type": "str",
+                "optional": true
+              },
+              {
+                "name": "score",
+                "type": "int",
+                "optional": true
+              },
+              {
+                "name": "title",
+                "type": "str",
+                "optional": true
+              },
+              {
+                "name": "parts",
+                "type": "list[int]",
+                "optional": true
+              },
+              {
+                "name": "descendants",
+                "type": "int",
+                "optional": true
+              }
+            ],
+            "response_note": "All fields except `id` are optional (deleted/dead items keep only a few fields). The API returns JSON null (HTTP 200) for an unknown id, which the tool must treat as NOT_FOUND.",
+            "schema": {
+              "data": "ItemData",
+              "result": "ItemResult"
+            }
+          },
+          "get_max_item_id": {
+            "doc_file": "items/get_max_item_id.md",
+            "endpoint": "GET /maxitem.json",
+            "description": "Returns the current largest item id, from which you can walk backward to discover items.",
+            "tier": "GET",
+            "params": [],
+            "response_fields": [
+              {
+                "name": "max_id",
+                "type": "int"
+              }
+            ],
+            "response_note": "bare JSON integer; tool wraps it as max_id",
+            "schema": {
+              "data": "MaxItemIdData",
+              "result": "MaxItemIdResult"
+            }
+          },
+          "get_updates": {
+            "doc_file": "items/get_updates.md",
+            "endpoint": "GET /updates.json",
+            "description": "Returns the ids of recently changed items and the usernames of recently changed profiles.",
+            "tier": "GET",
+            "params": [],
+            "response_fields": [
+              {
+                "name": "items",
+                "type": "list[int]"
+              },
+              {
+                "name": "profiles",
+                "type": "list[str]"
+              }
+            ],
+            "schema": {
+              "data": "UpdatesData",
+              "result": "UpdatesResult"
+            }
+          }
+        }
+      },
+      "search": {
+        "file": "search_tools.py",
+        "doc_source": "search/",
+        "register_fn": "register_search_tools",
+        "tools": {
+          "search": {
+            "doc_file": "search/search.md",
+            "base": "search",
+            "endpoint": "GET /search",
+            "description": "Full-text search of Hacker News stories and comments, sorted by relevance, then points, then number of comments; supports tags, numericFilters and page filters, and returns hits with pagination info. For newest-first results use search_by_date; the official Firebase tools have no search.",
+            "tier": "GET",
+            "params": [
+              {
+                "name": "query",
+                "type": "str",
+                "required": false,
+                "description": "Full-text query. Checked live: an empty or missing query matches everything. Advanced syntax is on (the response `params` string shows `advancedSyntax=true`): a quoted phrase such as `\"new york\"` narrows to exact phrase matches, and `-word` excludes a word."
+              },
+              {
+                "name": "tags",
+                "type": "str",
+                "required": false,
+                "description": "Filter on a specific tag. Available tags: `story`, `comment`, `poll`, `pollopt`, `show_hn`, `ask_hn`, `front_page`, `author_<USERNAME>` (e.g. `author_pg`), `story_<ID>` (e.g. `story_8863`; matches that story and all its comments). The provider's page writes `author_:USERNAME` and `story_:ID`, but the colon is only a placeholder marker: a live call with `author_:pg` returned 0 hits, while `author_pg` works. `job` is also accepted although the provider's list omits it (checked live; returns job posts). Tags are ANDed by default and can be ORed inside parentheses: `author_pg,(story,poll)` means `author=pg AND (type=story OR type=poll)`."
+              },
+              {
+                "name": "numeric_filters",
+                "type": "str",
+                "required": false,
+                "description": "Filter on a numerical condition using `<`, `<=`, `=`, `>` or `>=`. Available numerical fields: `created_at_i`, `points`, `num_comments`. Several conditions are comma-separated and ANDed, e.g. `created_at_i>X,created_at_i<Y` (X, Y in seconds).",
+                "api_name": "numericFilters"
+              },
+              {
+                "name": "page",
+                "type": "int",
+                "required": false,
+                "description": "Page number, starting at 0. A negative or non-integer value returns HTTP 400. A page past the last returns no hits. Only the first 1000 results of a query can be paged through (checked live: with `hitsPerPage=1`, `page=999` returns a hit and `page=1000` returns none)."
+              },
+              {
+                "name": "hits_per_page",
+                "type": "int",
+                "required": false,
+                "description": "Number of results per page. Default 20. Values above 1000 are clamped to 1000 (checked live: 5000 returned 1000 hits). 0 returns no hits; a negative value returns HTTP 400.",
+                "api_name": "hitsPerPage"
+              },
+              {
+                "name": "restrict_searchable_attributes",
+                "type": "str",
+                "required": false,
+                "description": "Restrict which attribute is searched, e.g. `url` to match URLs only (checked live). An attribute that is not searchable returns HTTP 400. Used in the provider's example; the provider points to Algolia's Search API documentation for the complete list of search parameters.",
+                "api_name": "restrictSearchableAttributes"
+              }
+            ],
+            "response_fields": [
+              {
+                "name": "hits",
+                "type": "object[]"
+              },
+              {
+                "name": "hits[].objectID",
+                "type": "string"
+              },
+              {
+                "name": "hits[].author",
+                "type": "string"
+              },
+              {
+                "name": "hits[].created_at",
+                "type": "string"
+              },
+              {
+                "name": "hits[].created_at_i",
+                "type": "integer"
+              },
+              {
+                "name": "hits[].updated_at",
+                "type": "string"
+              },
+              {
+                "name": "hits[].title",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].url",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].points",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "hits[].num_comments",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "hits[].story_text",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].comment_text",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].story_id",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "hits[].story_title",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].story_url",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].parent_id",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "hits[].children",
+                "type": "integer[]",
+                "optional": true
+              },
+              {
+                "name": "hits[].job_text",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].parts",
+                "type": "integer[]",
+                "optional": true
+              },
+              {
+                "name": "hits[]._tags",
+                "type": "string[]"
+              },
+              {
+                "name": "hits[]._highlightResult",
+                "type": "object",
+                "optional": true
+              },
+              {
+                "name": "page",
+                "type": "integer"
+              },
+              {
+                "name": "nbHits",
+                "type": "integer"
+              },
+              {
+                "name": "nbPages",
+                "type": "integer"
+              },
+              {
+                "name": "hitsPerPage",
+                "type": "integer"
+              },
+              {
+                "name": "processingTimeMS",
+                "type": "integer"
+              },
+              {
+                "name": "query",
+                "type": "string"
+              },
+              {
+                "name": "params",
+                "type": "string"
+              },
+              {
+                "name": "exhaustiveNbHits",
+                "type": "boolean",
+                "optional": true
+              },
+              {
+                "name": "exhaustiveTypo",
+                "type": "boolean",
+                "optional": true
+              },
+              {
+                "name": "exhaustive",
+                "type": "object",
+                "optional": true
+              },
+              {
+                "name": "processingTimingsMS",
+                "type": "object",
+                "optional": true
+              },
+              {
+                "name": "serverTimeMS",
+                "type": "integer",
+                "optional": true
+              }
+            ],
+            "schema": {
+              "data": "SearchData",
+              "result": "SearchResult"
+            }
+          },
+          "search_by_date": {
+            "doc_file": "search/search_by_date.md",
+            "base": "search",
+            "endpoint": "GET /search_by_date",
+            "description": "Full-text search of Hacker News stories and comments with the same query model as search, but sorted by date with the most recent first; returns hits with pagination info.",
+            "tier": "GET",
+            "params": [
+              {
+                "name": "query",
+                "type": "str",
+                "required": false,
+                "description": "Full-text query. Checked live: an empty or missing query matches everything. Advanced syntax is on (the response `params` string shows `advancedSyntax=true`): a quoted phrase such as `\"new york\"` narrows to exact phrase matches, and `-word` excludes a word."
+              },
+              {
+                "name": "tags",
+                "type": "str",
+                "required": false,
+                "description": "Filter on a specific tag. Available tags: `story`, `comment`, `poll`, `pollopt`, `show_hn`, `ask_hn`, `front_page`, `author_<USERNAME>` (e.g. `author_pg`), `story_<ID>` (e.g. `story_8863`; matches that story and all its comments). The provider's page writes `author_:USERNAME` and `story_:ID`, but the colon is only a placeholder marker: a live call with `author_:pg` returned 0 hits, while `author_pg` works. `job` is also accepted although the provider's list omits it (checked live; returns job posts). Tags are ANDed by default and can be ORed inside parentheses: `author_pg,(story,poll)` means `author=pg AND (type=story OR type=poll)`."
+              },
+              {
+                "name": "numeric_filters",
+                "type": "str",
+                "required": false,
+                "description": "Filter on a numerical condition using `<`, `<=`, `=`, `>` or `>=`. Available numerical fields: `created_at_i`, `points`, `num_comments`. Several conditions are comma-separated and ANDed, e.g. `created_at_i>X,created_at_i<Y` (X, Y in seconds).",
+                "api_name": "numericFilters"
+              },
+              {
+                "name": "page",
+                "type": "int",
+                "required": false,
+                "description": "Page number, starting at 0. A negative or non-integer value returns HTTP 400. A page past the last returns no hits. Only the first 1000 results of a query can be paged through (checked live: with `hitsPerPage=1`, `page=999` returns a hit and `page=1000` returns none)."
+              },
+              {
+                "name": "hits_per_page",
+                "type": "int",
+                "required": false,
+                "description": "Number of results per page. Default 20. Values above 1000 are clamped to 1000 (checked live: 5000 returned 1000 hits). 0 returns no hits; a negative value returns HTTP 400.",
+                "api_name": "hitsPerPage"
+              },
+              {
+                "name": "restrict_searchable_attributes",
+                "type": "str",
+                "required": false,
+                "description": "Restrict which attribute is searched, e.g. `url` to match URLs only (checked live). An attribute that is not searchable returns HTTP 400. Used in the provider's example; the provider points to Algolia's Search API documentation for the complete list of search parameters.",
+                "api_name": "restrictSearchableAttributes"
+              }
+            ],
+            "response_fields": [
+              {
+                "name": "hits",
+                "type": "object[]"
+              },
+              {
+                "name": "hits[].objectID",
+                "type": "string"
+              },
+              {
+                "name": "hits[].author",
+                "type": "string"
+              },
+              {
+                "name": "hits[].created_at",
+                "type": "string"
+              },
+              {
+                "name": "hits[].created_at_i",
+                "type": "integer"
+              },
+              {
+                "name": "hits[].updated_at",
+                "type": "string"
+              },
+              {
+                "name": "hits[].title",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].url",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].points",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "hits[].num_comments",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "hits[].story_text",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].comment_text",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].story_id",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "hits[].story_title",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].story_url",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].parent_id",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "hits[].children",
+                "type": "integer[]",
+                "optional": true
+              },
+              {
+                "name": "hits[].job_text",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "hits[].parts",
+                "type": "integer[]",
+                "optional": true
+              },
+              {
+                "name": "hits[]._tags",
+                "type": "string[]"
+              },
+              {
+                "name": "hits[]._highlightResult",
+                "type": "object",
+                "optional": true
+              },
+              {
+                "name": "page",
+                "type": "integer"
+              },
+              {
+                "name": "nbHits",
+                "type": "integer"
+              },
+              {
+                "name": "nbPages",
+                "type": "integer"
+              },
+              {
+                "name": "hitsPerPage",
+                "type": "integer"
+              },
+              {
+                "name": "processingTimeMS",
+                "type": "integer"
+              },
+              {
+                "name": "query",
+                "type": "string"
+              },
+              {
+                "name": "params",
+                "type": "string"
+              },
+              {
+                "name": "exhaustiveNbHits",
+                "type": "boolean",
+                "optional": true
+              },
+              {
+                "name": "exhaustiveTypo",
+                "type": "boolean",
+                "optional": true
+              },
+              {
+                "name": "exhaustive",
+                "type": "object",
+                "optional": true
+              },
+              {
+                "name": "processingTimingsMS",
+                "type": "object",
+                "optional": true
+              },
+              {
+                "name": "serverTimeMS",
+                "type": "integer",
+                "optional": true
+              }
+            ],
+            "schema": {
+              "data": "SearchByDateData",
+              "result": "SearchByDateResult"
+            }
+          },
+          "get_item_thread": {
+            "doc_file": "search/get_item_thread.md",
+            "base": "search",
+            "endpoint": "GET /items/{id}",
+            "description": "Returns one Hacker News item with its entire nested comment tree in a single call. Use this instead of calling get_item once per comment on the official Firebase API.",
+            "tier": "GET",
+            "params": [
+              {
+                "name": "id",
+                "type": "int",
+                "required": true,
+                "description": "The item id (path parameter). Path parameter (substituted into /items/{id}). Must be a non-negative integer; validate before calling."
+              }
+            ],
+            "response_fields": [
+              {
+                "name": "id",
+                "type": "integer"
+              },
+              {
+                "name": "created_at",
+                "type": "string"
+              },
+              {
+                "name": "created_at_i",
+                "type": "integer"
+              },
+              {
+                "name": "author",
+                "type": "string"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "url",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "text",
+                "type": "string",
+                "optional": true
+              },
+              {
+                "name": "points",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "parent_id",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "story_id",
+                "type": "integer",
+                "optional": true
+              },
+              {
+                "name": "type",
+                "type": "string"
+              },
+              {
+                "name": "options",
+                "type": "integer[]"
+              },
+              {
+                "name": "children",
+                "type": "object[]"
+              }
+            ],
+            "response_note": "Returns HTTP 404 with JSON {\"error\":\"Not Found\",\"status\":404} for unknown or deleted ids; non-numeric or negative ids (abc, -1, 1.5) return an HTML 404 page, not JSON, so the tool should validate the id before calling.",
+            "schema": {
+              "data": "ItemThreadData",
+              "result": "ItemThreadResult"
+            }
+          }
+        }
+      },
+      "stories": {
+        "file": "stories_tools.py",
+        "doc_source": "stories/",
+        "register_fn": "register_stories_tools",
+        "tools": {
+          "list_top_stories": {
+            "doc_file": "stories/list_top_stories.md",
+            "endpoint": "GET /topstories.json",
+            "description": "Returns up to 500 top story ids (front page ranking, also contains jobs) as a JSON array; use get_item for details.",
+            "tier": "GET",
+            "params": [],
+            "response_fields": [
+              {
+                "name": "ids",
+                "type": "list[int]"
+              }
+            ],
+            "response_note": "bare JSON array of item ids; tool wraps it as ids",
+            "schema": {
+              "data": "TopStoriesData",
+              "result": "TopStoriesResult"
+            }
+          },
+          "list_new_stories": {
+            "doc_file": "stories/list_new_stories.md",
+            "endpoint": "GET /newstories.json",
+            "description": "Returns up to 500 newest story ids as a JSON array; use get_item for details.",
+            "tier": "GET",
+            "params": [],
+            "response_fields": [
+              {
+                "name": "ids",
+                "type": "list[int]"
+              }
+            ],
+            "response_note": "bare JSON array of item ids; tool wraps it as ids",
+            "schema": {
+              "data": "NewStoriesData",
+              "result": "NewStoriesResult"
+            }
+          },
+          "list_best_stories": {
+            "doc_file": "stories/list_best_stories.md",
+            "endpoint": "GET /beststories.json",
+            "description": "Returns the best story ids as a JSON array; use get_item for details.",
+            "tier": "GET",
+            "params": [],
+            "response_fields": [
+              {
+                "name": "ids",
+                "type": "list[int]"
+              }
+            ],
+            "response_note": "bare JSON array of item ids; tool wraps it as ids",
+            "schema": {
+              "data": "BestStoriesData",
+              "result": "BestStoriesResult"
+            }
+          },
+          "list_ask_stories": {
+            "doc_file": "stories/list_ask_stories.md",
+            "endpoint": "GET /askstories.json",
+            "description": "Returns up to 200 latest Ask HN story ids as a JSON array; use get_item for details.",
+            "tier": "GET",
+            "params": [],
+            "response_fields": [
+              {
+                "name": "ids",
+                "type": "list[int]"
+              }
+            ],
+            "response_note": "bare JSON array of item ids; tool wraps it as ids",
+            "schema": {
+              "data": "AskStoriesData",
+              "result": "AskStoriesResult"
+            }
+          },
+          "list_show_stories": {
+            "doc_file": "stories/list_show_stories.md",
+            "endpoint": "GET /showstories.json",
+            "description": "Returns up to 200 latest Show HN story ids as a JSON array; use get_item for details.",
+            "tier": "GET",
+            "params": [],
+            "response_fields": [
+              {
+                "name": "ids",
+                "type": "list[int]"
+              }
+            ],
+            "response_note": "bare JSON array of item ids; tool wraps it as ids",
+            "schema": {
+              "data": "ShowStoriesData",
+              "result": "ShowStoriesResult"
+            }
+          },
+          "list_job_stories": {
+            "doc_file": "stories/list_job_stories.md",
+            "endpoint": "GET /jobstories.json",
+            "description": "Returns up to 200 latest job story ids as a JSON array; use get_item for details.",
+            "tier": "GET",
+            "params": [],
+            "response_fields": [
+              {
+                "name": "ids",
+                "type": "list[int]"
+              }
+            ],
+            "response_note": "bare JSON array of item ids; tool wraps it as ids",
+            "schema": {
+              "data": "JobStoriesData",
+              "result": "JobStoriesResult"
+            }
+          }
+        }
+      },
+      "users": {
+        "file": "users_tools.py",
+        "doc_source": "users/",
+        "register_fn": "register_users_tools",
+        "tools": {
+          "get_user": {
+            "doc_file": "users/get_user.md",
+            "endpoint": "GET /user/{id}.json",
+            "description": "Returns a public Hacker News user profile by case-sensitive username, including created time, karma, about text, and submitted item ids. Only users with public activity (comments or story submissions) are available.",
+            "tier": "GET",
+            "params": [
+              {
+                "name": "id",
+                "type": "str",
+                "required": true,
+                "description": "The user's unique username. Case-sensitive. Path parameter, as in `/v0/user/<id>.json`."
+              }
+            ],
+            "response_note": "The API returns JSON null with HTTP 200 for an unknown or wrongly-cased username (e.g. `JL` instead of `jl`); the tool must treat null as NOT_FOUND. `about` and `submitted` may be absent.",
+            "response_fields": [
+              {
+                "name": "id",
+                "type": "str"
+              },
+              {
+                "name": "created",
+                "type": "int",
+                "optional": true
+              },
+              {
+                "name": "karma",
+                "type": "int",
+                "optional": true
+              },
+              {
+                "name": "about",
+                "type": "str",
+                "optional": true
+              },
+              {
+                "name": "submitted",
+                "type": "list[int]",
+                "optional": true
+              }
+            ],
+            "schema": {
+              "data": "UserData",
+              "result": "UserResult"
+            }
+          }
+        }
+      }
+    }
+  },
+  "resources": {},
+  "prompts": {}
+}
