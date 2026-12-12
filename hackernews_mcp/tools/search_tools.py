@@ -66,7 +66,7 @@ def _search_params(query, tags, numeric_filters, page, hits_per_page, restrict_s
 def register_search_tools(mcp: FastMCP) -> None:
 
     @mcp.tool(
-        name="search",
+        name="search_items",
         description=(
             "Searches Hacker News stories and comments by full text, sorted by relevance, then points, then number of comments. "
             "Returns hits plus pagination info (`page`, `nbPages`, `nbHits`); page through with `page` until `nbPages` is reached. "
@@ -76,7 +76,7 @@ def register_search_tools(mcp: FastMCP) -> None:
         ),
         annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True),
     )
-    def search(
+    def search_items(
         query: str | None = Field(default=None, description=_QUERY_DESC),
         tags: str | None = Field(default=None, description=_TAGS_DESC),
         numeric_filters: str | None = Field(default=None, description=_NUMERIC_DESC),
@@ -84,7 +84,7 @@ def register_search_tools(mcp: FastMCP) -> None:
         hits_per_page: int | None = Field(default=None, description=_HPP_DESC),
         restrict_searchable_attributes: str | None = Field(default=None, description=_RESTRICT_DESC),
     ) -> SearchResult:
-        tlog = ToolLogger(logger, "search")
+        tlog = ToolLogger(logger, "search_items")
 
         if page is not None and page < 0:
             return _err(SearchResult, tlog, "VALIDATION_ERROR", "page must be 0 or greater", 400)
@@ -113,7 +113,7 @@ def register_search_tools(mcp: FastMCP) -> None:
             "Returns hits plus pagination info (`page`, `nbPages`, `nbHits`); page through with `page` until `nbPages` is reached. "
             "Hits mix stories and comments and the fields present depend on the hit type; use tags=story or tags=comment to get one kind. "
             "Only the first 1000 results of a query are reachable, so narrow with `numeric_filters` on `created_at_i` windows to go further. "
-            "A hit's `objectID` is the item id for get_item or get_item_thread. For relevance ranking use search."
+            "A hit's `objectID` is the item id for get_item or get_item_thread. For relevance ranking use search_items."
         ),
         annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True),
     )
