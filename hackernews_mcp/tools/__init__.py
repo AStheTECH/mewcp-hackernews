@@ -2,10 +2,10 @@
 
 from fastmcp import FastMCP
 
-from .items import register_items_tools
-from .search import register_search_tools
-from .stories import register_stories_tools
-from .users import register_users_tools
+from .items_tools import register_items_tools
+from .search_tools import register_search_tools
+from .stories_tools import register_stories_tools
+from .users_tools import register_users_tools
 
 
 def register_tools(mcp: FastMCP) -> None:
