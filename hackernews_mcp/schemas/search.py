@@ -6,7 +6,7 @@ from ._base import ToolResult
 
 
 class Hit(BaseModel):
-    model_config = ConfigDict(extra="allow", populate_by_name=True)
+    model_config = ConfigDict(extra="allow", populate_by_name=True, serialize_by_alias=True)
 
     objectID: str = Field(description="The item id, as a string. Pass to get_item or get_item_thread.")
     author: str
